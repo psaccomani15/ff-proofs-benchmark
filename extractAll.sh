@@ -1,10 +1,11 @@
 #!/bin/bash
 
-# Usage: ./list_pattern.sh <directory> <pattern>
-# Example: ./list_pattern.sh ./proofs "*.proof"
+# Usage: ./extractAll.sh
+# Iterates over benchmark output directories and extracts proof blocks in parallel
 
-DIR="cvc5proofs/"
-PATTERN="*.proof"
+DIR="/home/pedro/Projects/ff-proofs-raw/ff-alex-benchmarks"
+OUTDIR="pacproofs/alex-bench/"
+JOBS=$(nproc)
 
 # Check if directory exists
 if [ ! -d "$DIR" ]; then
@@ -12,9 +13,21 @@ if [ ! -d "$DIR" ]; then
     exit 1
 fi
 
-# Iterate over matching files
-for file in $DIR/$PATTERN; do
-    # If no files match, the pattern itself is returned
-    [ -e "$file" ] || continue
-    python3 extractProofs.py "$file"
+mkdir -p "$OUTDIR"
+
+# Iterate over subdirectories containing output.log, run in parallel
+for logfile in "$DIR"/*/output.log; do
+    [ -e "$logfile" ] || continue
+    # Extract folder name and strip .smt2 suffix
+    folder=$(basename "$(dirname "$logfile")")
+    name="${folder%.smt2}"
+    python3 extractProofs.py "$logfile" "$OUTDIR/$name" &
+
+    # Limit concurrent jobs
+    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do
+        wait -n
+    done
 done
+
+wait
+echo "All extractions complete."
